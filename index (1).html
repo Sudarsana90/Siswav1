@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siswav1 — Manajemen Kegiatan Sekolah Multi-Bidang</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="config.js"></script>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .glass { background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); }
+    .nav-active { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- TOAST -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/30 flex items-center justify-center backdrop-blur-[1px]">
+    <div class="bg-white px-5 py-4 rounded-xl shadow-lg flex items-center gap-3">
+      <div class="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+      <span class="text-sm font-medium text-slate-700" id="loadingText">Memuat data...</span>
+    </div>
+  </div>
+
+  <!-- HALAMAN LOGIN -->
+  <div id="loginView" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-blue-50 via-white to-indigo-50">
+    <div class="glass w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-8">
+      <div class="text-center mb-6">
+        <div class="w-12 h-12 mx-auto rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xl shadow">S1</div>
+        <h1 class="text-2xl font-bold mt-3 text-slate-900">Siswav1</h1>
+        <p class="text-sm text-slate-500 mt-1">Portal Kegiatan Sekolah Multi-Bidang</p>
+      </div>
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Username</label>
+          <input id="loginUsername" type="text" required autocomplete="username" placeholder="contoh: admin"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Password</label>
+          <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm" />
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition shadow-sm">
+          Masuk ke Dashboard
+        </button>
+      </form>
+      <p class="text-[11px] text-slate-400 text-center mt-5">Dilindungi autentikasi token & role-based access control.</p>
+    </div>
+  </div>
+
+  <!-- APLIKASI UTAMA -->
+  <div id="appView" class="hidden min-h-screen flex flex-col md:flex-row">
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 flex-shrink-0 md:min-h-screen">
+      <div class="p-4 flex items-center justify-between border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold">S1</div>
+          <div>
+            <div class="font-bold text-slate-900 leading-tight">Siswav1</div>
+            <div class="text-[11px] text-slate-500" id="roleBadge">User</div>
+          </div>
+        </div>
+        <button id="mobileMenuBtn" class="md:hidden px-2.5 py-1.5 rounded-lg border text-sm">Menu</button>
+      </div>
+      <nav id="navLinks" class="hidden md:flex flex-col p-3 gap-1 text-sm">
+        <button data-tab="dashboard" class="nav-btn text-left px-3 py-2.5 rounded-lg hover:bg-slate-100 nav-active">Dashboard Infografis</button>
+        <button data-tab="polling" class="nav-btn text-left px-3 py-2.5 rounded-lg hover:bg-slate-100">Polling & Voting</button>
+        <button data-tab="kegiatan" class="nav-btn text-left px-3 py-2.5 rounded-lg hover:bg-slate-100">Kegiatan OSIS</button>
+        <button data-tab="kesiswaan" class="nav-btn text-left px-3 py-2.5 rounded-lg hover:bg-slate-100">Database Kesiswaan</button>
+        <button data-tab="prestasi" class="nav-btn text-left px-3 py-2.5 rounded-lg hover:bg-slate-100">Arsip Prestasi</button>
+        <button data-tab="dokumen" class="nav-btn text-left px-3 py-2.5 rounded-lg hover:bg-slate-100">Dokumen Privat</button>
+        <button data-tab="pengaturan" class="nav-btn admin-only hidden text-left px-3 py-2.5 rounded-lg hover:bg-slate-100">Kelola User & Tahun</button>
+        <hr class="my-2 border-slate-100" />
+        <button id="logoutBtn" class="text-left px-3 py-2.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium">Keluar</button>
+      </nav>
+    </aside>
+
+    <!-- KONTEN UTAMA -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-white border-b border-slate-200 px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="pageTitle" class="font-bold text-lg text-slate-900">Dashboard Infografis</h2>
+          <p class="text-xs text-slate-500">Halo, <span id="userNameDisplay" class="font-medium text-slate-700"></span></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="taSelect" class="text-xs font-medium text-slate-500">Tahun Ajaran:</label>
+          <select id="taSelect" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-blue-500"></select>
+          <button id="refreshBtn" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm">Muat Ulang</button>
+        </div>
+      </header>
+
+      <main class="p-4 md:p-6 space-y-6 flex-1 overflow-x-hidden">
+        <!-- TAB DASHBOARD -->
+        <section id="tab-dashboard" class="tab-panel space-y-6">
+          <div id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-5 gap-4"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 class="font-semibold text-sm text-slate-700 mb-3">Distribusi Prestasi per Tingkat</h3>
+              <div class="h-64"><canvas id="chartPrestasi"></canvas></div>
+            </div>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 class="font-semibold text-sm text-slate-700 mb-3">Status Kegiatan OSIS</h3>
+              <div class="h-64"><canvas id="chartKegiatan"></canvas></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB POLLING -->
+        <section id="tab-polling" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap gap-2 justify-between items-center">
+            <input id="filterPollingSearch" type="text" placeholder="Cari polling..." class="px-3 py-2 rounded-lg border border-slate-300 text-sm w-full sm:w-64" />
+            <button id="addPollingBtn" class="admin-only hidden px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">+ Tambah Polling</button>
+          </div>
+          <div id="pollingList" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- TAB KEGIATAN -->
+        <section id="tab-kegiatan" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap gap-2 justify-between items-center">
+            <div class="flex flex-wrap gap-2">
+              <input id="filterKegiatanSearch" type="text" placeholder="Cari kegiatan/PJ..." class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+              <select id="filterKegiatanStatus" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                <option value="">Semua Status</option>
+                <option value="Rencana">Rencana</option>
+                <option value="Berjalan">Berjalan</option>
+                <option value="Selesai">Selesai</option>
+              </select>
+              <select id="filterKegiatanBidang" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"></select>
+            </div>
+            <button id="addKegiatanBtn" class="admin-only hidden px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">+ Tambah Kegiatan</button>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+                <tr>
+                  <th class="px-4 py-3">Judul</th><th class="px-4 py-3">Bidang</th><th class="px-4 py-3">Tanggal</th>
+                  <th class="px-4 py-3">PJ</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 admin-only hidden">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyKegiatan" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB KESISWAAN -->
+        <section id="tab-kesiswaan" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap gap-2 justify-between items-center">
+            <div class="flex flex-wrap gap-2">
+              <input id="filterKesiswaanSearch" type="text" placeholder="Cari NIS/Nama/Kelas..." class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+              <select id="filterKesiswaanBidang" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"></select>
+            </div>
+            <div class="flex gap-2">
+              <button id="exportKesiswaanBtn" class="admin-only hidden px-3 py-2 rounded-lg border border-slate-300 text-sm hover:bg-slate-50">Ekspor CSV</button>
+              <button id="addKesiswaanBtn" class="admin-only hidden px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">+ Tambah Data</button>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+                <tr>
+                  <th class="px-4 py-3">NIS</th><th class="px-4 py-3">Nama</th><th class="px-4 py-3">Kelas</th>
+                  <th class="px-4 py-3">Bidang</th><th class="px-4 py-3">Ekskul</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 admin-only hidden">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyKesiswaan" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB PRESTASI -->
+        <section id="tab-prestasi" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap gap-2 justify-between items-center">
+            <div class="flex flex-wrap gap-2">
+              <input id="filterPrestasiSearch" type="text" placeholder="Cari siswa/lomba..." class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+              <select id="filterPrestasiTingkat" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                <option value="">Semua Tingkat</option>
+                <option>Sekolah</option><option>Kabupaten</option><option>Provinsi</option><option>Nasional</option><option>Internasional</option>
+              </select>
+              <select id="filterPrestasiBidang" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"></select>
+            </div>
+            <button id="addPrestasiBtn" class="admin-only hidden px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">+ Tambah Prestasi</button>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+                <tr>
+                  <th class="px-4 py-3">Siswa/Tim</th><th class="px-4 py-3">Kelas</th><th class="px-4 py-3">Lomba</th>
+                  <th class="px-4 py-3">Tingkat</th><th class="px-4 py-3">Peringkat</th><th class="px-4 py-3">Bidang</th><th class="px-4 py-3 admin-only hidden">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyPrestasi" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB DOKUMEN -->
+        <section id="tab-dokumen" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap gap-2 justify-between items-center">
+            <input id="filterDokumenSearch" type="text" placeholder="Cari nama file/kategori..." class="px-3 py-2 rounded-lg border border-slate-300 text-sm w-full sm:w-64" />
+            <button id="addDokumenBtn" class="admin-only hidden px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">+ Unggah Dokumen Privat</button>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+                <tr>
+                  <th class="px-4 py-3">Nama File</th><th class="px-4 py-3">Kategori</th><th class="px-4 py-3">Bidang</th>
+                  <th class="px-4 py-3">Ukuran</th><th class="px-4 py-3">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyDokumen" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB PENGATURAN (ADMIN) -->
+        <section id="tab-pengaturan" class="tab-panel hidden space-y-6">
+          <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <h3 class="font-semibold text-slate-800">Tambah / Aktifkan Tahun Ajaran</h3>
+            <div class="flex flex-wrap gap-2">
+              <input id="newTaLabel" type="text" placeholder="contoh: 2027/2028" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+              <label class="flex items-center gap-1.5 text-sm text-slate-600"><input id="newTaActive" type="checkbox" checked /> Jadikan aktif</label>
+              <button id="saveTaBtn" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium">Simpan</button>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+            <div class="p-4 flex justify-between items-center border-b border-slate-100">
+              <h3 class="font-semibold text-slate-800">Daftar Pengguna</h3>
+              <button id="addUserBtn" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Tambah User</button>
+            </div>
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+                <tr>
+                  <th class="px-4 py-3">Username</th><th class="px-4 py-3">Nama</th><th class="px-4 py-3">Role</th>
+                  <th class="px-4 py-3">Kelas/Jabatan</th><th class="px-4 py-3">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyUsers" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL FORM DINAMIS -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-40 bg-slate-900/40 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+        <h3 id="modalTitle" class="font-bold text-slate-900">Form</h3>
+        <button id="modalCloseBtn" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+      </div>
+      <form id="modalForm" class="p-5 space-y-3 overflow-y-auto flex-1"></form>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = (window.APP_CONFIG && window.APP_CONFIG.API_URL) || "";
+    const state = {
+      token: localStorage.getItem("siswav1_token") || "",
+      user: JSON.parse(localStorage.getItem("siswav1_user") || "null"),
+      ta: localStorage.getItem("siswav1_ta") || "",
+      data: { tahun_list: [], kegiatan: [], kesiswaan: [], prestasi: [], polling: [], dokumen: [], users: [] },
+      charts: { prestasi: null, kegiatan: null }
+    };
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+    function toast(msg, type = "info") {
+      const colors = { ok: "bg-emerald-600", err: "bg-rose-600", info: "bg-slate-800" };
+      const el = document.createElement("div");
+      el.className = `${colors[type] || colors.info} text-white text-sm px-4 py-3 rounded-xl shadow-lg pointer-events-auto`;
+      el.textContent = msg;
+      $("toastContainer").appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function setLoading(show, text = "Memuat data...") {
+      $("loadingText").textContent = text;
+      $("loadingOverlay").classList.toggle("hidden", !show);
+    }
+
+    async function api(action, payload = {}, silent = false) {
+      if (!API_URL || API_URL.includes("GANTI_DENGAN_ID")) {
+        throw new Error("API_URL di config.js belum diisi dengan URL Web App Apps Script Anda.");
+      }
+      if (!silent) setLoading(true);
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action, token: state.token, ...payload })
+        });
+        const json = await res.json();
+        if (!json.ok) {
+          if (json.code === "UNAUTHORIZED") forceLogout();
+          throw new Error(json.error || "Permintaan gagal.");
+        }
+        return json;
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    }
+
+    function forceLogout() {
+      state.token = "";
+      state.user = null;
+      localStorage.removeItem("siswav1_token");
+      localStorage.removeItem("siswav1_user");
+      $("appView").classList.add("hidden");
+      $("loginView").classList.remove("hidden");
+    }
+
+    async function loadBootstrap() {
+      const res = await api("getBootstrap", { tahun_ajaran: state.ta });
+      state.data = res;
+      state.ta = res.tahun_ajaran_aktif;
+      localStorage.setItem("siswav1_ta", state.ta);
+      renderAll();
+    }
+
+    function renderAll() {
+      const isAdmin = state.user?.role === "admin";
+      $("userNameDisplay").textContent = state.user?.nama_lengkap || state.user?.username || "";
+      $("roleBadge").textContent = isAdmin ? "Administrator" : "User (Read-Only & Vote)";
+      document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hidden", !isAdmin));
+
+      // Dropdown Tahun Ajaran
+      const taSel = $("taSelect");
+      taSel.innerHTML = state.data.tahun_list.map(t =>
+        `<option value="${esc(t.label)}" ${t.label === state.ta ? "selected" : ""}>${esc(t.label)}</option>`
+      ).join("");
+
+      populateBidangFilter("filterKegiatanBidang", state.data.kegiatan);
+      populateBidangFilter("filterKesiswaanBidang", state.data.kesiswaan);
+      populateBidangFilter("filterPrestasiBidang", state.data.prestasi);
+
+      renderDashboard();
+      renderPolling();
+      renderKegiatan();
+      renderKesiswaan();
+      renderPrestasi();
+      renderDokumen();
+      if (isAdmin) renderUsers();
+    }
+
+    function populateBidangFilter(selectId, rows) {
+      const sel = $(selectId);
+      const cur = sel.value;
+      const set = [...new Set(rows.map(r => r.bidang).filter(Boolean))].sort();
+      sel.innerHTML = `<option value="">Semua Bidang</option>` + set.map(b => `<option value="${esc(b)}" ${b === cur ? "selected" : ""}>${esc(b)}</option>`).join("");
+    }
+
+    function renderDashboard() {
+      const d = state.data;
+      const pollAktif = d.polling.filter(p => String(p.status).toLowerCase() === "aktif").length;
+      const kpis = [
+        ["Kegiatan OSIS", d.kegiatan.length, "text-blue-600"],
+        ["Arsip Prestasi", d.prestasi.length, "text-emerald-600"],
+        ["Data Kesiswaan", d.kesiswaan.length, "text-indigo-600"],
+        ["Polling Aktif", pollAktif, "text-amber-600"],
+        ["Dokumen Privat", d.dokumen.length, "text-slate-700"]
+      ];
+      $("kpiGrid").innerHTML = kpis.map(([label, val, color]) => `
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">${esc(label)}</div>
+          <div class="text-2xl font-bold mt-1 ${color}">${val}</div>
+        </div>
+      `).join("");
+
+      // Chart Prestasi
+      const levels = ["Sekolah", "Kabupaten", "Provinsi", "Nasional", "Internasional"];
+      const levelCounts = levels.map(lv => d.prestasi.filter(p => p.tingkat === lv).length);
+      if (state.charts.prestasi) state.charts.prestasi.destroy();
+      state.charts.prestasi = new Chart($("chartPrestasi"), {
+        type: "bar",
+        data: { labels: levels, datasets: [{ label: "Jumlah Prestasi", data: levelCounts, backgroundColor: "#2563eb", borderRadius: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      // Chart Kegiatan
+      const sts = ["Rencana", "Berjalan", "Selesai"];
+      const stsCounts = sts.map(s => d.kegiatan.filter(k => k.status === s).length);
+      if (state.charts.kegiatan) state.charts.kegiatan.destroy();
+      state.charts.kegiatan = new Chart($("chartKegiatan"), {
+        type: "doughnut",
+        data: { labels: sts, datasets: [{ data: stsCounts, backgroundColor: ["#f59e0b", "#3b82f6", "#10b981"] }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function renderPolling() {
+      const q = $("filterPollingSearch").value.toLowerCase();
+      const isAdmin = state.user?.role === "admin";
+      const list = state.data.polling.filter(p => (p.judul + " " + p.deskripsi).toLowerCase().includes(q));
+      if (!list.length) {
+        $("pollingList").innerHTML = `<div class="bg-white p-6 rounded-xl border border-slate-200 text-sm text-slate-500 col-span-full text-center">Belum ada polling untuk tahun ajaran ini.</div>`;
+        return;
+      }
+      $("pollingList").innerHTML = list.map(p => {
+        const total = p.total_suara || 0;
+        const opsiHtml = p.opsi.map(o => {
+          const count = p.tally[o] || 0;
+          const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+          const canVote = String(p.status).toLowerCase() === "aktif" && !p.user_voted;
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-medium text-slate-700">${esc(o)} ${p.user_voted === o ? '<span class="text-emerald-600 font-semibold">(Pilihan Anda)</span>' : ""}</span>
+                <span class="text-slate-500">${count} suara (${pct}%)</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                <div class="bg-blue-600 h-2.5 rounded-full" style="width:${pct}%"></div>
+              </div>
+              ${canVote ? `<button onclick="votePolling('${esc(p.id)}','${esc(o)}')" class="text-xs px-2.5 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium">Pilih</button>` : ""}
+            </div>
+          `;
+        }).join("");
+        return `
+          <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <h4 class="font-bold text-slate-900">${esc(p.judul)}</h4>
+                <p class="text-xs text-slate-500 mt-0.5">${esc(p.deskripsi)}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${p.status === "Aktif" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}">${esc(p.status)}</span>
+            </div>
+            <div class="space-y-2.5">${opsiHtml}</div>
+            <div class="pt-2 border-t border-slate-100 flex justify-between items-center text-xs text-slate-500">
+              <span>Total: ${total} suara</span>
+              ${isAdmin ? `<div class="flex gap-2">
+                <button onclick="openPollingModal('${esc(p.id)}')" class="text-blue-600 hover:underline">Edit</button>
+                <button onclick="delItem('Polling','${esc(p.id)}')" class="text-rose-600 hover:underline">Hapus</button>
+              </div>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderKegiatan() {
+      const q = $("filterKegiatanSearch").value.toLowerCase();
+      const st = $("filterKegiatanStatus").value;
+      const bd = $("filterKegiatanBidang").value;
+      const isAdmin = state.user?.role === "admin";
+      const rows = state.data.kegiatan.filter(r =>
+        (r.judul + " " + r.pj + " " + r.bidang).toLowerCase().includes(q) &&
+        (!st || r.status === st) && (!bd || r.bidang === bd)
+      );
+      $("tbodyKegiatan").innerHTML = rows.length ? rows.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-medium text-slate-900">${esc(r.judul)}</td>
+          <td class="px-4 py-3">${esc(r.bidang)}</td>
+          <td class="px-4 py-3">${esc(r.tanggal)}</td>
+          <td class="px-4 py-3">${esc(r.pj)}</td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs bg-blue-50 text-blue-700">${esc(r.status)}</span></td>
+          ${isAdmin ? `<td class="px-4 py-3 whitespace-nowrap">
+            <button onclick="openKegiatanModal('${esc(r.id)}')" class="text-blue-600 hover:underline mr-2">Edit</button>
+            <button onclick="delItem('Kegiatan','${esc(r.id)}')" class="text-rose-600 hover:underline">Hapus</button>
+          </td>` : ""}
+        </tr>
+      `).join("") : `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Tidak ada data kegiatan.</td></tr>`;
+    }
+
+    function renderKesiswaan() {
+      const q = $("filterKesiswaanSearch").value.toLowerCase();
+      const bd = $("filterKesiswaanBidang").value;
+      const isAdmin = state.user?.role === "admin";
+      const rows = state.data.kesiswaan.filter(r =>
+        (r.nis + " " + r.nama + " " + r.kelas + " " + r.ekskul).toLowerCase().includes(q) &&
+        (!bd || r.bidang === bd)
+      );
+      $("tbodyKesiswaan").innerHTML = rows.length ? rows.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3">${esc(r.nis)}</td>
+          <td class="px-4 py-3 font-medium text-slate-900">${esc(r.nama)}</td>
+          <td class="px-4 py-3">${esc(r.kelas)}</td>
+          <td class="px-4 py-3">${esc(r.bidang)}</td>
+          <td class="px-4 py-3">${esc(r.ekskul)}</td>
+          <td class="px-4 py-3">${esc(r.status)}</td>
+          ${isAdmin ? `<td class="px-4 py-3 whitespace-nowrap">
+            <button onclick="openKesiswaanModal('${esc(r.id)}')" class="text-blue-600 hover:underline mr-2">Edit</button>
+            <button onclick="delItem('Kesiswaan','${esc(r.id)}')" class="text-rose-600 hover:underline">Hapus</button>
+          </td>` : ""}
+        </tr>
+      `).join("") : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">Tidak ada data kesiswaan.</td></tr>`;
+    }
+
+    function renderPrestasi() {
+      const q = $("filterPrestasiSearch").value.toLowerCase();
+      const tk = $("filterPrestasiTingkat").value;
+      const bd = $("filterPrestasiBidang").value;
+      const isAdmin = state.user?.role === "admin";
+      const rows = state.data.prestasi.filter(r =>
+        (r.nama_siswa + " " + r.nama_lomba + " " + r.kelas).toLowerCase().includes(q) &&
+        (!tk || r.tingkat === tk) && (!bd || r.bidang === bd)
+      );
+      $("tbodyPrestasi").innerHTML = rows.length ? rows.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-medium text-slate-900">${esc(r.nama_siswa)}</td>
+          <td class="px-4 py-3">${esc(r.kelas)}</td>
+          <td class="px-4 py-3">${esc(r.nama_lomba)}</td>
+          <td class="px-4 py-3">${esc(r.tingkat)}</td>
+          <td class="px-4 py-3">${esc(r.peringkat)}</td>
+          <td class="px-4 py-3">${esc(r.bidang)}</td>
+          ${isAdmin ? `<td class="px-4 py-3 whitespace-nowrap">
+            <button onclick="openPrestasiModal('${esc(r.id)}')" class="text-blue-600 hover:underline mr-2">Edit</button>
+            <button onclick="delItem('Prestasi','${esc(r.id)}')" class="text-rose-600 hover:underline">Hapus</button>
+          </td>` : ""}
+        </tr>
+      `).join("") : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">Tidak ada data prestasi.</td></tr>`;
+    }
+
+    function renderDokumen() {
+      const q = $("filterDokumenSearch").value.toLowerCase();
+      const isAdmin = state.user?.role === "admin";
+      const rows = state.data.dokumen.filter(d => (d.nama_file + " " + d.kategori + " " + d.bidang).toLowerCase().includes(q));
+      $("tbodyDokumen").innerHTML = rows.length ? rows.map(d => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-medium text-slate-900">${esc(d.nama_file)}</td>
+          <td class="px-4 py-3">${esc(d.kategori)}</td>
+          <td class="px-4 py-3">${esc(d.bidang)}</td>
+          <td class="px-4 py-3">${(Number(d.file_size || 0) / 1024).toFixed(1)} KB</td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <button onclick="downloadDoc('${esc(d.id)}')" class="text-blue-600 hover:underline mr-2">Unduh</button>
+            ${isAdmin ? `<button onclick="delDoc('${esc(d.id)}')" class="text-rose-600 hover:underline">Hapus</button>` : ""}
+          </td>
+        </tr>
+      `).join("") : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Belum ada dokumen privat.</td></tr>`;
+    }
+
+    function renderUsers() {
+      $("tbodyUsers").innerHTML = state.data.users.map(u => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-medium">${esc(u.username)}</td>
+          <td class="px-4 py-3">${esc(u.nama_lengkap)}</td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded text-xs ${u.role === "admin" ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-600"}">${esc(u.role)}</span></td>
+          <td class="px-4 py-3">${esc(u.kelas_jabatan)}</td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <button onclick="openUserModal('${esc(u.id)}')" class="text-blue-600 hover:underline mr-2">Edit</button>
+            ${u.id !== state.user.id ? `<button onclick="delUser('${esc(u.id)}')" class="text-rose-600 hover:underline">Hapus</button>` : ""}
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    // --- MODAL HELPER ---
+    function openModal(title, fieldsHtml, onSubmit) {
+      $("modalTitle").textContent = title;
+      $("modalForm").innerHTML = fieldsHtml + `
+        <div class="pt-3 flex justify-end gap-2">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border text-sm">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">Simpan</button>
+        </div>
+      `;
+      $("modalForm").onsubmit = async e => {
+        e.preventDefault();
+        try {
+          await onSubmit(new FormData($("modalForm")));
+          closeModal();
+        } catch (err) { toast(err.message, "err"); }
+      };
+      $("modalOverlay").classList.remove("hidden");
+    }
+    function closeModal() { $("modalOverlay").classList.add("hidden"); }
+
+    const inp = (name, label, val = "", type = "text", req = false) => `
+      <div><label class="block text-xs font-medium text-slate-600 mb-1">${esc(label)}</label>
+      <input name="${name}" type="${type}" value="${esc(val)}" ${req ? "required" : ""} class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>`;
+
+    const sel = (name, label, opts, val = "") => `
+      <div><label class="block text-xs font-medium text-slate-600 mb-1">${esc(label)}</label>
+      <select name="${name}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+        ${opts.map(o => `<option value="${esc(o)}" ${o === val ? "selected" : ""}>${esc(o)}</option>`).join("")}
+      </select></div>`;
+
+    window.openKegiatanModal = (id = "") => {
+      const r = state.data.kegiatan.find(x => x.id === id) || {};
+      openModal(id ? "Edit Kegiatan" : "Tambah Kegiatan",
+        inp("judul", "Judul Kegiatan", r.judul, "text", true) +
+        inp("bidang", "Bidang / Sekbid", r.bidang || "OSIS", "text", true) +
+        inp("tanggal", "Tanggal", r.tanggal, "date", true) +
+        inp("pj", "Penanggung Jawab", r.pj, "text", true) +
+        sel("status", "Status", ["Rencana", "Berjalan", "Selesai"], r.status || "Rencana") +
+        inp("anggaran", "Anggaran (Opsional)", r.anggaran) +
+        inp("catatan", "Catatan", r.catatan),
+        async fd => {
+          await api("saveItem", { table: "Kegiatan", data: { id, tahun_ajaran: state.ta, ...Object.fromEntries(fd) } });
+          toast("Kegiatan disimpan.", "ok");
+          await loadBootstrap();
+        });
+    };
+
+    window.openKesiswaanModal = (id = "") => {
+      const r = state.data.kesiswaan.find(x => x.id === id) || {};
+      openModal(id ? "Edit Data Kesiswaan" : "Tambah Data Kesiswaan",
+        inp("nis", "NIS", r.nis, "text", true) +
+        inp("nama", "Nama Siswa", r.nama, "text", true) +
+        inp("kelas", "Kelas", r.kelas, "text", true) +
+        inp("bidang", "Bidang", r.bidang || "Kesiswaan") +
+        inp("ekskul", "Ekstrakurikuler", r.ekskul) +
+        sel("status", "Status", ["Aktif", "Nonaktif"], r.status || "Aktif") +
+        inp("catatan", "Catatan", r.catatan),
+        async fd => {
+          await api("saveItem", { table: "Kesiswaan", data: { id, tahun_ajaran: state.ta, ...Object.fromEntries(fd) } });
+          toast("Data kesiswaan disimpan.", "ok");
+          await loadBootstrap();
+        });
+    };
+
+    window.openPrestasiModal = (id = "") => {
+      const r = state.data.prestasi.find(x => x.id === id) || {};
+      openModal(id ? "Edit Prestasi" : "Tambah Prestasi",
+        inp("nama_siswa", "Nama Siswa / Tim", r.nama_siswa, "text", true) +
+        inp("kelas", "Kelas", r.kelas, "text", true) +
+        inp("nama_lomba", "Nama Lomba / Kejuaraan", r.nama_lomba, "text", true) +
+        inp("bidang", "Bidang", r.bidang || "Akademik", "text", true) +
+        sel("tingkat", "Tingkat", ["Sekolah", "Kabupaten", "Provinsi", "Nasional", "Internasional"], r.tingkat || "Kabupaten") +
+        inp("peringkat", "Peringkat / Juara", r.peringkat, "text", true) +
+        inp("tanggal", "Tanggal", r.tanggal, "date") +
+        inp("catatan", "Catatan", r.catatan),
+        async fd => {
+          await api("saveItem", { table: "Prestasi", data: { id, tahun_ajaran: state.ta, ...Object.fromEntries(fd) } });
+          toast("Prestasi disimpan.", "ok");
+          await loadBootstrap();
+        });
+    };
+
+    window.openPollingModal = (id = "") => {
+      const r = state.data.polling.find(x => x.id === id) || {};
+      openModal(id ? "Edit Polling" : "Tambah Polling",
+        inp("judul", "Pertanyaan / Judul Polling", r.judul, "text", true) +
+        inp("deskripsi", "Deskripsi", r.deskripsi) +
+        inp("opsi", "Opsi (pisahkan dengan koma)", (r.opsi || []).join(", "), "text", true) +
+        sel("status", "Status", ["Aktif", "Ditutup"], r.status || "Aktif"),
+        async fd => {
+          await api("saveItem", { table: "Polling", data: { id, tahun_ajaran: state.ta, ...Object.fromEntries(fd) } });
+          toast("Polling disimpan.", "ok");
+          await loadBootstrap();
+        });
+    };
+
+    window.openUserModal = (id = "") => {
+      const u = state.data.users.find(x => x.id === id) || {};
+      openModal(id ? "Edit User" : "Tambah User",
+        inp("username", "Username", u.username, "text", true) +
+        inp("nama_lengkap", "Nama Lengkap", u.nama_lengkap, "text", true) +
+        inp("kelas_jabatan", "Kelas / Jabatan", u.kelas_jabatan) +
+        sel("role", "Role", ["user", "admin"], u.role || "user") +
+        inp("password", id ? "Password Baru (kosongkan jika tidak diubah)" : "Password (min 6 karakter)", "", "password", !id),
+        async fd => {
+          await api("saveUser", { data: { id, ...Object.fromEntries(fd) } });
+          toast("User disimpan.", "ok");
+          await loadBootstrap();
+        });
+    };
+
+    function openUploadDocModal() {
+      openModal("Unggah Dokumen Privat",
+        inp("kategori", "Kategori", "Surat / SK", "text", true) +
+        inp("bidang", "Bidang", "Umum", "text", true) +
+        `<div><label class="block text-xs font-medium text-slate-600 mb-1">File (PDF/JPG/PNG/DOCX, maks 5MB)</label>
+         <input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx" required class="w-full text-sm" /></div>`,
+        async fd => {
+          const file = fd.get("file");
+          if (!file) throw new Error("Pilih file terlebih dahulu.");
+          if (file.size > 5 * 1024 * 1024) throw new Error("Ukuran file maksimal 5 MB.");
+          const b64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(",")[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          await api("uploadDoc", {
+            tahun_ajaran: state.ta,
+            nama_file: file.name,
+            mime_type: file.type,
+            base64_data: b64,
+            kategori: fd.get("kategori"),
+            bidang: fd.get("bidang")
+          });
+          toast("Dokumen privat berhasil diunggah.", "ok");
+          await loadBootstrap();
+        });
+    }
+
+    // --- ACTIONS ---
+    window.votePolling = async (polling_id, opsi) => {
+      try {
+        await api("vote", { polling_id, opsi });
+        toast("Suara berhasil dicatat!", "ok");
+        await loadBootstrap();
+      } catch (e) { toast(e.message, "err"); }
+    };
+
+    window.delItem = async (table, id) => {
+      if (!confirm("Yakin ingin menghapus data ini?")) return;
+      try {
+        await api("deleteItem", { table, id });
+        toast("Data dihapus.", "ok");
+        await loadBootstrap();
+      } catch (e) { toast(e.message, "err"); }
+    };
+
+    window.downloadDoc = async id => {
+      try {
+        const res = await api("downloadDoc", { id });
+        const link = document.createElement("a");
+        link.href = `data:${res.mime_type};base64,${res.base64_data}`;
+        link.download = res.nama_file;
+        link.click();
+      } catch (e) { toast(e.message, "err"); }
+    };
+
+    window.delDoc = async id => {
+      if (!confirm("Hapus dokumen privat ini?")) return;
+      try {
+        await api("deleteDoc", { id });
+        toast("Dokumen dihapus.", "ok");
+        await loadBootstrap();
+      } catch (e) { toast(e.message, "err"); }
+    };
+
+    window.delUser = async id => {
+      if (!confirm("Hapus user ini?")) return;
+      try {
+        await api("deleteUser", { id });
+        toast("User dihapus.", "ok");
+        await loadBootstrap();
+      } catch (e) { toast(e.message, "err"); }
+    };
+
+    function exportKesiswaanCSV() {
+      const headers = ["NIS", "Nama", "Kelas", "Bidang", "Ekskul", "Status", "Catatan"];
+      const rows = state.data.kesiswaan.map(r => [r.nis, r.nama, r.kelas, r.bidang, r.ekskul, r.status, r.catatan]);
+      const csv = [headers, ...rows].map(row => row.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `kesiswaan_${state.ta.replace("/", "-")}.csv`;
+      a.click();
+    }
+
+    // --- EVENT LISTENERS ---
+    $("loginForm").onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const res = await api("login", {
+          username: $("loginUsername").value,
+          password: $("loginPassword").value
+        });
+        state.token = res.token;
+        state.user = res.user;
+        localStorage.setItem("siswav1_token", res.token);
+        localStorage.setItem("siswav1_user", JSON.stringify(res.user));
+        $("loginView").classList.add("hidden");
+        $("appView").classList.remove("hidden");
+        await loadBootstrap();
+      } catch (err) { toast(err.message, "err"); }
+    };
+
+    $("logoutBtn").onclick = async () => {
+      try { await api("logout", {}, true); } catch (_) {}
+      forceLogout();
+    };
+
+    $("mobileMenuBtn").onclick = () => $("navLinks").classList.toggle("hidden");
+    $("modalCloseBtn").onclick = closeModal;
+    $("refreshBtn").onclick = () => loadBootstrap().catch(e => toast(e.message, "err"));
+    $("taSelect").onchange = e => { state.ta = e.target.value; loadBootstrap().catch(err => toast(err.message, "err")); };
+
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("nav-active"));
+        btn.classList.add("nav-active");
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        $("tab-" + tab).classList.remove("hidden");
+        $("pageTitle").textContent = btn.textContent;
+        if (window.innerWidth < 768) $("navLinks").classList.add("hidden");
+      };
+    });
+
+    ["filterPollingSearch"].forEach(id => $(id).oninput = renderPolling);
+    ["filterKegiatanSearch", "filterKegiatanStatus", "filterKegiatanBidang"].forEach(id => $(id).oninput = renderKegiatan);
+    ["filterKesiswaanSearch", "filterKesiswaanBidang"].forEach(id => $(id).oninput = renderKesiswaan);
+    ["filterPrestasiSearch", "filterPrestasiTingkat", "filterPrestasiBidang"].forEach(id => $(id).oninput = renderPrestasi);
+    ["filterDokumenSearch"].forEach(id => $(id).oninput = renderDokumen);
+
+    $("addPollingBtn").onclick = () => openPollingModal();
+    $("addKegiatanBtn").onclick = () => openKegiatanModal();
+    $("addKesiswaanBtn").onclick = () => openKesiswaanModal();
+    $("addPrestasiBtn").onclick = () => openPrestasiModal();
+    $("addDokumenBtn").onclick = openUploadDocModal;
+    $("addUserBtn").onclick = () => openUserModal();
+    $("exportKesiswaanBtn").onclick = exportKesiswaanCSV;
+
+    $("saveTaBtn").onclick = async () => {
+      try {
+        await api("saveTahunAjaran", { label: $("newTaLabel").value, aktif: $("newTaActive").checked });
+        $("newTaLabel").value = "";
+        toast("Tahun ajaran disimpan.", "ok");
+        await loadBootstrap();
+      } catch (e) { toast(e.message, "err"); }
+    };
+
+    // AUTO-LOGIN JIKA TOKEN ADA
+    if (state.token && state.user) {
+      $("loginView").classList.add("hidden");
+      $("appView").classList.remove("hidden");
+      loadBootstrap().catch(() => forceLogout());
+    }
+  </script>
+</body>
+</html>
